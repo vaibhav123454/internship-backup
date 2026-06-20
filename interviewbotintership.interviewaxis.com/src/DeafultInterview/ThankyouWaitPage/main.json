@@ -1,0 +1,137 @@
+[
+  {
+    "question": "What is the purpose of the collections.Counter class in Python?",
+    "correctAnswer": "The Counter class in the collections module is used to count the occurrences of elements in an iterable and create a dictionary-like object with element counts.",
+    "revealed": true,
+    "userAnswer": "the counter class in the collection of model is used to count the accurance of elements in a heteruble and create a dictionary like object and the element counts",
+    "similarityScore": 7.5,
+    "answered": true,
+    "skipped": false
+  },
+  {
+    "question": "What is a Python module?",
+    "correctAnswer": "A Python module is a file containing Python code that can be imported and used in other Python programs.",
+    "revealed": false,
+    "userAnswer": "what is a Python Mojo is a file containing python code that can be imported and used in other Python program",
+    "similarityScore": 8.1,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "How do you reverse a string in Python?",
+    "correctAnswer": "You can use slicing ([::-1]) to create a reversed copy of a string in Python.",
+    "revealed": false,
+    "userAnswer": "how do you work Spring in Python you can use slicing to create a reverse copy of a string in Python",
+    "similarityScore": 7.1,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "How do you remove duplicates from a list in Python?",
+    "correctAnswer": "You can use a set to remove duplicates from a list, or use list comprehension with a conditional statement to create a new list with unique elements.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "How do you create a shallow copy of a list in Python?",
+    "correctAnswer": "You can use the copy() method or list slicing ([:]) to create a shallow copy of a list in Python.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "How do you create a shallow copy of a list in Python?",
+    "correctAnswer": "You can use the copy() method or list slicing ([:]) to create a shallow copy of a list in Python.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "What is the difference between == and is operators in Python?",
+    "correctAnswer": "The == operator compares the values of two objects, while the is operator checks if two variables refer to the same object in memory.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "How do you merge two dictionaries in Python?",
+    "correctAnswer": "You can use the update() method or dictionary unpacking (**) to merge two dictionaries in Python.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "What is the purpose of the datetime module in Python?",
+    "correctAnswer": "The datetime module provides classes for working with dates, times, and timedeltas, allowing you to perform operations such as arithmetic and formatting.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "What is the purpose of the map() function in Python?",
+    "correctAnswer": "The map() function applies a given function to each item of an iterable (such as a list) and returns a new iterator that yields the results.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "How do you convert a string to an integer in Python?",
+    "correctAnswer": "You can use the int() function to convert a string to an integer, optionally specifying the base (radix) for conversion.",
+    "revealed": false,
+    "userAnswer": "how do you convert you can use the function to convert a string to an integer optionally specifying the base redics for convince conversation",
+    "similarityScore": 7.2,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "Explain the difference between == and is operators in Python.",
+    "correctAnswer": "The == operator compares the values of two objects, while the is operator checks if two variables refer to the same object in memory.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "How do you handle exceptions in Python?",
+    "correctAnswer": "Exceptions in Python are handled using try-except blocks. Code that may raise an exception is placed in the try block, and handling code is placed in the except block.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": 0,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "What is the purpose of the collections module in Python?",
+    "correctAnswer": "The collections module provides specialized container datatypes, such as deque, Counter, and defaultdict, that are alternatives to the built-in container types.",
+    "revealed": false,
+    "userAnswer": "what is the purpose of the collections module in Python The collections model provide specialised container data type such as a DQ counter and Default digit that are alternative to build in container types",
+    "similarityScore": 5.2,
+    "skipped": false,
+    "answered": true
+  },
+  {
+    "question": "How do you check if a string contains a substring in Python?",
+    "correctAnswer": "You can use the in keyword to check if a substring exists within a string.",
+    "revealed": false,
+    "userAnswer": "",
+    "similarityScore": null,
+    "skipped": false,
+    "answered": false
+  }
+]

@@ -1,0 +1,148 @@
+version: '3.9'
+
+networks:
+  internship-net:
+    driver: bridge
+
+volumes:
+  internship_postgres_data:
+  internship_redis_data:
+  internship_uploads_data:
+
+services:
+
+  # ─── PostgreSQL ────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: internship-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-talentbridge}
+      POSTGRES_USER: ${POSTGRES_USER:-tbuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-talentbridge_secret}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - internship_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tbuser} -d ${POSTGRES_DB:-talentbridge}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internship-net
+
+  # ─── Redis ─────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: internship-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis_secret}
+    volumes:
+      - internship_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secret}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internship-net
+
+  # ─── API (NestJS) ──────────────────────────────────────────────
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: production
+    container_name: internship-api
+    restart: unless-stopped
+    ports:
+      - "4050:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_NAME: TalentBridge
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tbuser}:${POSTGRES_PASSWORD:-talentbridge_secret}@postgres:5432/${POSTGRES_DB:-talentbridge}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret}
+      REDIS_TTL: ${REDIS_TTL:-3600}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-30d}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+      THROTTLE_TTL: ${THROTTLE_TTL:-60000}
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://internship.interviewaxis.com}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-talentbridge-uploads}
+      AWS_CLOUDFRONT_URL: ${AWS_CLOUDFRONT_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@interviewaxis.com}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-TalentBridge}
+      FRONTEND_URL: ${FRONTEND_URL:-https://internship.interviewaxis.com}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_MERCHANT_ID: ${RAZORPAY_MERCHANT_ID:-}
+    volumes:
+      - internship_uploads_data:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - internship-net
+
+  # ─── Web (Next.js) ─────────────────────────────────────────────
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://internship.interviewaxis.com/api/v1}
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-https://internship.interviewaxis.com}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://internship.interviewaxis.com}
+        RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+        NEXT_PUBLIC_RAZORPAY_KEY_ID: ${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}
+    container_name: internship-web
+    restart: unless-stopped
+    ports:
+      - "3050:3000"
+    environment:
+      NODE_ENV: production
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - internship-net
+
+  # ─── Seed (run once: docker compose --profile seed run --rm seed) ─
+  seed:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: builder
+    container_name: internship-seed
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tbuser}:${POSTGRES_PASSWORD:-talentbridge_secret}@postgres:5432/${POSTGRES_DB:-talentbridge}
+    command: ["sh", "-c", "npx prisma migrate deploy && npx ts-node prisma/seed.ts"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internship-net
+    profiles:
+      - seed

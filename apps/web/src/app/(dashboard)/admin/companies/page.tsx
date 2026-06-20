@@ -1,0 +1,325 @@
+'use client';
+
+import { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Building2, Search, Filter, MoreHorizontal, CheckCircle2, Clock,
+  XCircle, Download, TrendingUp, Loader2, X, ShieldCheck, ShieldX,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import api from '@/lib/api';
+import toast from 'react-hot-toast';
+import { AdminPagination } from '@/components/admin/admin-pagination';
+
+const PAGE_SIZE = 20;
+
+const STATUS_ICONS: Record<string, React.ReactNode> = {
+  VERIFIED: <CheckCircle2 className="w-4 h-4 text-green-500" />,
+  PENDING: <Clock className="w-4 h-4 text-amber-400" />,
+  UNVERIFIED: <Clock className="w-4 h-4 text-amber-400" />,
+  REJECTED: <XCircle className="w-4 h-4 text-red-500" />,
+};
+
+function ActionMenu({ company, onVerify, onReject }: {
+  company: any;
+  onVerify: (id: string) => void;
+  onReject: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="p-1.5 rounded-lg hover:bg-surface-100 transition-colors"
+      >
+        <MoreHorizontal className="w-4 h-4 text-surface-400" />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: -4 }}
+            transition={{ duration: 0.1 }}
+            className="absolute right-0 top-full mt-1 z-20 w-44 bg-white border border-surface-200 rounded-xl shadow-lg py-1"
+          >
+            {company.verificationStatus !== 'VERIFIED' && (
+              <button
+                onClick={() => { onVerify(company.id); setOpen(false); }}
+                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-green-700 hover:bg-green-50 transition-colors"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Verify Company
+              </button>
+            )}
+            {company.verificationStatus !== 'REJECTED' && (
+              <button
+                onClick={() => { onReject(company.id); setOpen(false); }}
+                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
+              >
+                <ShieldX className="w-3.5 h-3.5" /> Reject
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function FilterPanel({ open, statusFilter, onStatus, onClose }: {
+  open: boolean;
+  statusFilter: string;
+  onStatus: (v: string) => void;
+  onClose: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      className="absolute right-0 top-full mt-1 z-30 bg-white border border-surface-200 rounded-xl shadow-lg p-4 w-56"
+    >
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-xs font-bold text-surface-600 uppercase tracking-wider">Filter</span>
+        <button onClick={onClose}><X className="w-3.5 h-3.5 text-surface-400" /></button>
+      </div>
+      <div>
+        <label className="text-xs font-medium text-surface-500 mb-1 block">Verification Status</label>
+        <select
+          value={statusFilter}
+          onChange={(e) => onStatus(e.target.value)}
+          className="w-full text-sm border border-surface-200 rounded-lg px-3 py-2 bg-white outline-none"
+        >
+          <option value="">All</option>
+          <option value="PENDING">Pending</option>
+          <option value="VERIFIED">Verified</option>
+          <option value="REJECTED">Rejected</option>
+          <option value="UNVERIFIED">Unverified</option>
+        </select>
+      </div>
+      <button onClick={() => { onStatus(''); onClose(); }} className="mt-2 w-full text-xs text-surface-500 hover:text-navy-700 py-1">
+        Clear
+      </button>
+    </motion.div>
+  );
+}
+
+function downloadCSV(rows: any[]) {
+  const headers = ['Name', 'Size', 'Active Jobs', 'Verification Status', 'Joined'];
+  const lines = [
+    headers.join(','),
+    ...rows.map((c) => [
+      c.name, c.companySize ?? '', c._count?.opportunities ?? 0,
+      c.verificationStatus, c.createdAt?.slice(0, 10),
+    ].join(',')),
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `companies_export_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export default function AdminCompaniesPage() {
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [exported, setExported] = useState(false);
+  const [page, setPage] = useState(1);
+  const filterRef = useRef<HTMLDivElement>(null);
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 400);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, statusFilter]);
+
+  const { data: res, isLoading } = useQuery({
+    queryKey: ['admin-companies', debouncedSearch, statusFilter, page],
+    queryFn: () =>
+      api.get(`/admin/companies?page=${page}&limit=${PAGE_SIZE}&search=${debouncedSearch}&status=${statusFilter}`),
+  });
+
+  const { data: statsRes } = useQuery({
+    queryKey: ['admin-stats'],
+    queryFn: () => api.get('/admin/stats'),
+  });
+
+  const companies: any[] = res?.data ?? [];
+  const total = res?.meta?.total ?? 0;
+  const totalPages = Math.max(1, res?.meta?.totalPages ?? 1);
+  const stats = statsRes?.data ?? statsRes ?? {};
+
+  const verify = useMutation({
+    mutationFn: ({ id, approved }: { id: string; approved: boolean }) =>
+      api.patch(`/admin/verifications/${id}`, { approved }),
+    onSuccess: (_, { approved }) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-companies'] });
+      toast.success(approved ? 'Company verified' : 'Company rejected');
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message ?? 'Action failed'),
+  });
+
+  const handleExport = () => {
+    downloadCSV(companies);
+    setExported(true);
+    setTimeout(() => setExported(false), 2500);
+  };
+
+  return (
+    <>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-xl font-bold text-navy-900">Companies</h1>
+          <p className="text-sm text-surface-500 mt-0.5">
+            {total > 0 ? `${total.toLocaleString('en-IN')} registered companies` : 'Loading...'}
+          </p>
+        </div>
+        <button
+          onClick={handleExport}
+          className={cn('flex items-center gap-2 text-sm transition-colors', exported ? 'btn-secondary text-green-700' : 'btn-primary')}
+        >
+          {exported ? <><CheckCircle2 className="w-4 h-4 text-green-600" /> Exported!</> : <><Download className="w-4 h-4" /> Export</>}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {[
+          { label: 'Total Companies', href: '/admin/companies', value: stats.totalCompanies?.toLocaleString('en-IN') ?? '—', icon: Building2, color: 'text-blue-600', bg: 'bg-blue-50' },
+          { label: 'Pending Review', href: '/admin/verifications', value: stats.pendingVerifications?.toLocaleString('en-IN') ?? '—', icon: Clock, color: 'text-amber-500', bg: 'bg-amber-50' },
+          { label: 'Active Jobs', href: '/admin/opportunities', value: stats.activeOpportunities?.toLocaleString('en-IN') ?? '—', icon: TrendingUp, color: 'text-purple-600', bg: 'bg-purple-50' },
+          { label: 'Applications', href: '/admin/applications', value: stats.totalApplications?.toLocaleString('en-IN') ?? '—', icon: CheckCircle2, color: 'text-green-600', bg: 'bg-green-50' },
+        ].map((s, i) => (
+          <Link key={s.label} href={s.href} className="block">
+            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }} className="ia-stat-card cursor-pointer transition-transform hover:-translate-y-0.5">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="ia-stat-value">{s.value}</div>
+                  <div className="ia-stat-label mt-1">{s.label}</div>
+                </div>
+                <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center', s.bg)}>
+                  <s.icon className={cn('w-5 h-5', s.color)} />
+                </div>
+              </div>
+            </motion.div>
+          </Link>
+        ))}
+      </div>
+
+      <div className="ia-card">
+        <div className="flex items-center gap-3 p-4 border-b border-surface-100">
+          <div className="flex items-center gap-2 flex-1 bg-surface-50 border border-surface-200 rounded-lg px-3 py-2">
+            <Search className="w-4 h-4 text-surface-400" />
+            <input
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-surface-400"
+              placeholder="Search companies..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div ref={filterRef} className="relative">
+            <button
+              onClick={() => setFilterOpen((v) => !v)}
+              className={cn(
+                'p-2 rounded-lg border transition-colors flex items-center gap-1',
+                statusFilter ? 'border-navy-600 bg-navy-50 text-navy-700' : 'border-surface-200 hover:bg-surface-50 text-surface-500',
+              )}
+            >
+              <Filter className="w-4 h-4" />
+              {statusFilter && <span className="text-xs font-semibold">Filtered</span>}
+            </button>
+            <AnimatePresence>
+              <FilterPanel
+                open={filterOpen}
+                statusFilter={statusFilter}
+                onStatus={setStatusFilter}
+                onClose={() => setFilterOpen(false)}
+              />
+            </AnimatePresence>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-surface-100">
+                {['Company', 'Size', 'Active Jobs', 'Verification', 'Actions'].map((h) => (
+                  <th key={h} className="text-left text-xs font-semibold text-surface-500 uppercase tracking-wider px-4 py-3">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-surface-50">
+              {isLoading ? (
+                <tr><td colSpan={5} className="px-4 py-10 text-center"><Loader2 className="w-6 h-6 animate-spin text-navy-600 mx-auto" /></td></tr>
+              ) : companies.length === 0 ? (
+                <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-surface-400">No companies found</td></tr>
+              ) : companies.map((company) => (
+                <tr key={company.id} className="hover:bg-surface-50 transition-colors">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-navy-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                        {company.name?.charAt(0) ?? '?'}
+                      </div>
+                      <div>
+                        <div className="text-sm font-semibold text-navy-800">{company.name}</div>
+                        <div className="text-xs text-surface-500">Since {company.createdAt?.slice(0, 10)}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-sm text-surface-600">{company.companySize ?? '—'}</td>
+                  <td className="px-4 py-3 text-sm font-semibold text-navy-800">
+                    {company._count?.opportunities ?? 0}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5">
+                      {STATUS_ICONS[company.verificationStatus] ?? <Clock className="w-4 h-4 text-surface-400" />}
+                      <span className="text-xs text-surface-600">{company.verificationStatus}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <ActionMenu
+                      company={company}
+                      onVerify={(id) => verify.mutate({ id, approved: true })}
+                      onReject={(id) => verify.mutate({ id, approved: false })}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <AdminPagination
+          page={page}
+          totalPages={totalPages}
+          totalRecords={total}
+          pageSize={PAGE_SIZE}
+          currentCount={companies.length}
+          itemLabel="companies"
+          onPrevious={() => setPage((current) => Math.max(1, current - 1))}
+          onNext={() => setPage((current) => Math.min(totalPages, current + 1))}
+        />
+      </div>
+    </>
+  );
+}

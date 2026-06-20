@@ -1,0 +1,8 @@
+/* style.css */
+.level-buttons button.selected {
+  background-color: #007bff;
+  color: white;
+}
+.level-buttons button {
+  background-color: greenyellow;
+}
